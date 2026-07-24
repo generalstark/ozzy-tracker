@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Days Since WTOS Played Ozzy</title>
+<style>
+  :root {
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 0%, #2a0a0a 0%, #0a0a0a 70%);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #f2f2f2;
+    padding: 24px;
+  }
+  .card {
+    max-width: 560px;
+    width: 100%;
+    text-align: center;
+  }
+  .station {
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+    color: #ff5252;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-size: 1.3rem;
+    font-weight: 500;
+    color: #ccc;
+    margin: 0 0 28px;
+  }
+  .counter {
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(2.4rem, 9vw, 4.2rem);
+    font-weight: 800;
+    line-height: 1.15;
+    margin-bottom: 28px;
+  }
+  .counter .num { color: #ff5252; }
+  .counter .unit { font-size: 0.4em; color: #999; margin-left: 0.15em; font-weight: 600; }
+  .lastplayed {
+    background: #1a1a1a;
+    border: 1px solid #2c2c2c;
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin-bottom: 18px;
+  }
+  .lastplayed .label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #888;
+    margin-bottom: 6px;
+  }
+  .lastplayed .track {
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+  .lastplayed .time {
+    color: #aaa;
+    font-size: 0.9rem;
+    margin-top: 4px;
+  }
+  .status {
+    font-size: 0.8rem;
+    color: #666;
+  }
+  .status.error { color: #ff5252; }
+  a { color: #ff5252; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="station">WTOS · The Mountain of Pure Rock · Skowhegan, ME</div>
+    <h1>Time since WTOS last played Ozzy Osbourne</h1>
+    <div class="counter" id="counter">—</div>
+    <div class="lastplayed" id="lastplayed">
+      <div class="label">Last played</div>
+      <div class="track" id="track">Loading…</div>
+      <div class="time" id="time"></div>
+    </div>
+    <div class="status" id="status">Checking WTOS airplay history…</div>
+  </div>
+
+<script>
+  const API_URL = "https://api-nowplaying.amperwave.net/api/v1/prtplus/nowplaying/1500/7194/nowplaying.json";
+  const ARTIST_MATCH = "ozzy osbourne";
+  const REFRESH_MS = 60 * 1000;
+
+  const counterEl = document.getElementById("counter");
+  const trackEl = document.getElementById("track");
+  const timeEl = document.getElementById("time");
+  const statusEl = document.getElementById("status");
+
+  let lastOzzyTime = null;
+
+  function formatElapsed(fromDate) {
+    let secs = Math.max(0, Math.floor((Date.now() - fromDate.getTime()) / 1000));
+    const days = Math.floor(secs / 86400); secs -= days * 86400;
+    const hours = Math.floor(secs / 3600); secs -= hours * 3600;
+    const mins = Math.floor(secs / 60);
+    const parts = [];
+    parts.push(`<span class="num">${days}</span><span class="unit">d</span>`);
+    parts.push(`<span class="num">${hours}</span><span class="unit">h</span>`);
+    parts.push(`<span class="num">${mins}</span><span class="unit">m</span>`);
+    return parts.join(" ");
+  }
+
+  function tick() {
+    if (lastOzzyTime) {
+      counterEl.innerHTML = formatElapsed(lastOzzyTime);
+    }
+  }
+
+  async function fetchData() {
+    try {
+      const res = await fetch(API_URL, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const performances = data.performances || [];
+
+      const ozzyTracks = performances.filter(p =>
+        (p.artist || "").toLowerCase().includes(ARTIST_MATCH)
+      );
+
+      if (ozzyTracks.length === 0) {
+        trackEl.textContent = "Not found in available history";
+        timeEl.textContent = `Checked the last ${performances.length} tracks played`;
+        statusEl.textContent = "Ozzy hasn't aired in the station's recent history window.";
+        return;
+      }
+
+      // performances are ordered newest first
+      const mostRecent = ozzyTracks[0];
+      lastOzzyTime = new Date(mostRecent.time);
+
+      trackEl.textContent = `${mostRecent.artist} – "${mostRecent.title}"`;
+      timeEl.textContent = lastOzzyTime.toLocaleString(undefined, {
+        weekday: "short", month: "short", day: "numeric",
+        hour: "numeric", minute: "2-digit"
+      });
+
+      const oldestCovered = new Date(performances[performances.length - 1].time);
+      statusEl.textContent = `Last checked ${new Date().toLocaleTimeString()} · history covers back to ${oldestCovered.toLocaleDateString()}`;
+      statusEl.classList.remove("error");
+
+      tick();
+    } catch (err) {
+      statusEl.textContent = `Couldn't reach WTOS airplay data (${err.message}). Retrying…`;
+      statusEl.classList.add("error");
+    }
+  }
+
+  fetchData();
+  setInterval(fetchData, REFRESH_MS);
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>
